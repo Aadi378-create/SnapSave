@@ -438,7 +438,8 @@ def research_catalog(items,postal_code,client=None):
     try:
         for item in items:
             query=item['name'];candidates=[]
-            for store,urls in config.items():
+            item_sources=client.sources_for(query) if hasattr(client,'sources_for') else config
+            for store,urls in item_sources.items():
                 for template in urls:
                     url=template.replace('{query}',quote(query,safe=''))
                     try:
@@ -446,6 +447,9 @@ def research_catalog(items,postal_code,client=None):
                         if key not in parsed_pages:
                             html,final_url=client.fetch(url,store)
                             parsed_pages[key]=extract_products(html,final_url,store)
+                            if not captured:
+                                stamp=datetime.now(timezone.utc).isoformat()
+                                parsed_pages[key]=[{**row,'observed_at':stamp} for row in parsed_pages[key]]
                         location=capture_location(client.locations[key],str(postal_code)) if captured else capture_location({},str(postal_code))
                         if captured and client.contexts[key].get('postal_code') not in {None,str(postal_code)}:
                             raise ResearchUnavailable('Capture was prepared for a different customer postcode')

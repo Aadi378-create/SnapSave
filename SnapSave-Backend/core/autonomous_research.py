@@ -1,7 +1,8 @@
 """Order-triggered public requests; blocked/unverified results explicitly need takeover."""
 import time
+import os
 from threading import Lock
-from core.catalog_research import PublicCatalogClient, ResearchUnavailable
+from core.catalog_research import PublicCatalogClient, ResearchUnavailable, sources
 from core.order_research import research_basket
 
 _blocked={}
@@ -24,13 +25,46 @@ class AutonomousCatalogClient(PublicCatalogClient):
             raise
 
 
+class SearchCatalogClient(AutonomousCatalogClient):
+    """Discover product URLs, then use the unchanged robots-aware retailer fetch."""
+    def __init__(self,*args,search_session=None,**kwargs):
+        super().__init__(*args,**kwargs)
+        from core.searxng import SearxNGClient
+        self.search=None;self.search_diagnostics=[]
+        try:self.search=SearxNGClient(deadline=self.deadline,session=search_session)
+        except ResearchUnavailable as error:
+            self.search_diagnostics.append({'store':'search','status':'unavailable','reason':str(error)})
+
+    def sources_for(self,query):
+        fallback=sources()
+        if self.search is None:return fallback
+        try:records=self.search.search(query)
+        except ResearchUnavailable as error:
+            diagnostic={'store':'search','status':'unavailable','reason':str(error)}
+            if diagnostic not in self.search_diagnostics:self.search_diagnostics.append(diagnostic)
+            return fallback
+        found={}
+        for record in records:found.setdefault(record['store'],[]).append(record['source_url'])
+        # Give indexed product pages priority; keep fixed sources when discovery finds none.
+        return {store:list(dict.fromkeys(found.get(store,[])+urls))[:3] for store,urls in fallback.items()}
+
+    def close(self):
+        if self.search is not None:self.search.close()
+        super().close()
+
+
 def research(items,postal_code):
     # One client shares request/time budgets and page cache across all 100 items.
-    client=AutonomousCatalogClient(timeout=30,max_requests=12)
+    client_type=SearchCatalogClient if os.getenv('ENABLE_SEARCH_DISCOVERY','false').lower()=='true' else AutonomousCatalogClient
+    client=client_type(timeout=30,max_requests=12)
     try:
         draft=research_basket(items,postal_code,client)
     finally:
         client.close()
+    if isinstance(client,SearchCatalogClient):
+        draft['search_discovery']=list({record['source_url']:record for record in client.search.records}.values()) if client.search is not None else []
+        draft['diagnostics']=client.search_diagnostics+(client.search.diagnostics if client.search is not None else [])+draft['diagnostics']
+        draft.setdefault('warnings',[]).append('Search snippets may be stale. Only freshly fetched retailer markup can provide a price candidate; local stock and fees remain unverified.')
     # Repeated failed URLs affect many basket items; one source diagnostic suffices.
     unique={}
     for diagnostic in draft['diagnostics']:

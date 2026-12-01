@@ -3298,6 +3298,21 @@
             finally{if(session.current(version))file.disabled=false;}
           };
         }
+        if(autonomous && Array.isArray(draft?.search_discovery) && draft.search_discovery.length) {
+          const leads=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Search discovery · indexed pages, prices unverified';leads.append(summary);
+          const allowedDiscovery=new Set(['www.bigbasket.com','bigbasket.com','www.zepto.com','zepto.com','blinkit.com','www.blinkit.com','www.swiggy.com','swiggy.com','www.jiomart.com','jiomart.com']);
+          for(const record of draft.search_discovery.slice(0,40)) {
+            if(!record||typeof record!=='object')continue;
+            try {
+              const url=new URL(record.source_url);
+              if(url.protocol!=='https:'||!allowedDiscovery.has(url.hostname)||url.username||url.password||(url.port&&url.port!=='443'))continue;
+              const row=document.createElement('p');row.style.cssText='font-size:12px;line-height:1.6;overflow-wrap:anywhere;margin:8px 0;';
+              const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=String(record.store||'Retailer')+' · '+String(record.title||'Product page');row.append(link);
+              const note=document.createElement('span');note.textContent=' — Search index excerpt; age, local stock and price unverified. '+String(record.snippet||'').slice(0,500);row.append(note);leads.append(row);
+            } catch(error) {}
+          }
+          panel.append(leads);
+        }
         if(!draft || !Array.isArray(draft.items))return;
         if(autonomous && !draft.items.some(item=>item.candidates?.length))return;
         panel.hidden=false;

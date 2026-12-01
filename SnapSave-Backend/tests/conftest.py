@@ -12,6 +12,7 @@ os.environ["ENABLE_DEV_AUTH"]="true"
 os.environ["ENABLE_LIVE_RESEARCH"]="false"
 os.environ["AUTO_RESEARCH_NEW_ORDERS"]="false"
 os.environ["AUTONOMOUS_ORDER_RESEARCH"]="false"
+os.environ["ENABLE_SEARCH_DISCOVERY"]="false"
 os.environ["UPI_ID"]="audit@upi"
 TEMP=tempfile.TemporaryDirectory(prefix="snapsave-tests-")
 os.environ["DATABASE_URL"]="sqlite:///"+str(Path(TEMP.name)/"tests.db").replace("\\","/")

@@ -211,3 +211,8 @@ To verify a private SQLite backup without replacing application data, run `../.v
 
 
 Network round trips are further reduced in `audit/2026-10-26/network-latency/REPORT.md` (341 passing tests). Customer order/history/address/chat reads use one owned `/api/customer/workspace` response, omitting unchanged order detail by revision and returning message deltas. Admin ticket/chat and Orders-view polling reads share bounded batches. Chat sends return persisted `message_data` for immediate display; separate read cursors prevent skipped interleaved replies. Customer restoration uses Firebase's automatic token-refresh behavior; the backend still checks revocation on every request. Existing pages must be refreshed after an update. Provider latency remains observable despite fewer waits.
+
+
+## Private JSON search discovery (prepared)
+
+The optional Python SearXNG integration discovers retailer URLs before the existing robots-aware catalogue extractor runs. Set `ENABLE_SEARCH_DISCOVERY=true` only after the private service's JSON probe works. Search-index snippets are retained as labelled leads, never as verified prices; direct retailer fetches still check policy, product/pack matching and request budgets. Search transmits only product words, rejecting obvious contact/postcode patterns; no separate customer/order/address fields are supplied. See `SnapSave-Backend/tools/private-search/README.md` for the pinned loopback-only container setup and probe. On the inspected Windows PC Docker/WSL is absent, so the setup is prepared and tests use fixtures; live SearXNG remains unverified and discovery is not activated. Integration evidence and limits are in `audit/2026-12-01/private-search/REPORT.md`.

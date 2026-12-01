@@ -1,0 +1,12 @@
+{
+  "checked_on": "2026-12-01",
+  "private_setup_prepared": true,
+  "endpoint": "http://127.0.0.1:8088/search",
+  "docker_cli": false,
+  "docker_ready": false,
+  "reason": "Docker CLI is not installed; install and start an official Docker Desktop Linux-container runtime",
+  "live_searxng_verified": false,
+  "discovery_activated": false,
+  "image_digest": "sha256:dbc1c8537d6f646625b3ac65df115ace2abf707cf2ff3dec19166cda32a8b32a",
+  "digest_source": "Official Docker registry manifest for searxng/searxng:latest, resolved during preparation"
+}

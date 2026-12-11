@@ -1,0 +1,49 @@
+{
+  "checked_at": "2026-12-11T09:10:24.882239+00:00",
+  "method": "Existing Python check_search.py and check_search.py --research --postal-code 382421; real network requests, no fixtures",
+  "query": "Amul Taaza milk 1 L",
+  "research_postal_code": "382421",
+  "search_ready": false,
+  "retailer_candidates_found": false,
+  "prices_verified": false,
+  "prerequisites": {
+    "docker_cli": false,
+    "docker_ready": false
+  },
+  "results": [
+    {
+      "source": "Private SearXNG",
+      "status": "unavailable",
+      "reason": "Local service connection timed out; Docker CLI is not installed"
+    },
+    {
+      "source": "BigBasket",
+      "status": "unavailable",
+      "reason": "HTTP 403; no catalogue data accepted"
+    },
+    {
+      "source": "Zepto",
+      "status": "unavailable",
+      "reason": "HTTP 202; no catalogue data accepted"
+    },
+    {
+      "source": "Instamart",
+      "status": "unavailable",
+      "reason": "HTTP 202; no catalogue data accepted"
+    },
+    {
+      "source": "Blinkit",
+      "status": "unavailable",
+      "reason": "HTTP 403; no catalogue data accepted"
+    },
+    {
+      "source": "JioMart",
+      "status": "unavailable",
+      "reason": "Response exceeded size/time budget"
+    }
+  ],
+  "candidate_count": 0,
+  "application_data_changed": false,
+  "configuration_changed": false,
+  "limitations": "Results describe the configured pages and this one product probe, not every page on each retailer. Indexed/search-tool snippets are not live extraction evidence. No challenges or access controls were bypassed."
+}

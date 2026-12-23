@@ -2,16 +2,53 @@ function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 }
 function utcDate(value) { return new Date(value && !/(Z|[+-]\d{2}:\d{2})$/.test(value) ? value+"Z" : value); }
+// Only poll while the page is visible, focused and recently used. Explicit
+// user actions and server-side workers do not depend on this scheduler.
+const POLL_IDLE_MS=60_000;
 function singleFlightPolling(callback, interval) {
-  let stopped=false, timer=null, failures=0;
+  let stopped=false, timer=null, running=false, failures=0, resumePending=false;
+  let lastActivity=Date.now();
+  let focused=typeof document.hasFocus!=="function" || document.hasFocus();
+  const foreground=()=>focused && !document.hidden && (typeof document.hasFocus!=="function" || document.hasFocus());
+  const eligible=()=>!stopped && foreground() && Date.now()-lastActivity<POLL_IDLE_MS;
+  let active=eligible();
+  const cancel=()=>{if(timer!==null){clearTimeout(timer);timer=null;}};
+  const schedule=delay=>{cancel();if(eligible())timer=setTimeout(run,delay);};
   const run=async()=>{
-    if(stopped) return;
-    try { if(!document.hidden) { await callback(); failures=0; } }
+    timer=null;
+    if(!eligible()){active=false;return;}
+    if(running)return;
+    active=true;running=true;
+    try { await callback(eligible); failures=0; }
     catch(e) { failures=Math.min(failures+1,3); }
-    if(!stopped) timer=setTimeout(run,interval*Math.pow(2,failures));
+    finally {
+      running=false;
+      if(!eligible()){active=false;resumePending=false;return;}
+      const delay=resumePending?0:interval*Math.pow(2,failures);
+      resumePending=false;schedule(delay);
+    }
   };
-  timer=setTimeout(run,interval);
-  return ()=>{stopped=true; clearTimeout(timer);};
+  const reevaluate=event=>{
+    if(stopped)return;
+    const wasActive=active&&eligible();
+    if(event.type==="blur")focused=false;
+    else if(event.type==="focus")focused=true;
+    else if(event.type==="visibilitychange" && typeof document.hasFocus==="function")focused=document.hasFocus();
+    if(foreground() && event.type!=="blur")lastActivity=Date.now();
+    active=eligible() && event.type!=="blur";
+    if(!active){cancel();resumePending=false;return;}
+    if(!wasActive){failures=0;if(running)resumePending=true;else schedule(0);}
+  };
+  const docEvents=["visibilitychange","pointerdown","pointermove","keydown","touchstart","touchmove","wheel","input"];
+  const winEvents=["focus","blur"];
+  docEvents.forEach(type=>document.addEventListener(type,reevaluate,{passive:true,capture:true}));
+  winEvents.forEach(type=>window.addEventListener(type,reevaluate));
+  schedule(interval);
+  return ()=>{
+    stopped=true;cancel();resumePending=false;
+    docEvents.forEach(type=>document.removeEventListener(type,reevaluate,true));
+    winEvents.forEach(type=>window.removeEventListener(type,reevaluate));
+  };
 }
 function showAlert(containerId, msg, type="error") {
   const element=document.getElementById(containerId);

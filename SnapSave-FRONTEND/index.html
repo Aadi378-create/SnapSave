@@ -1239,10 +1239,10 @@
         if(!session.current(version))return;
         await pollMessages();if(!session.current(version))return;
         if(chatPollingInterval)chatPollingInterval();
-        chatPollingInterval=singleFlightPolling(async()=>{
-          if(!session.current(version))return;
+        chatPollingInterval=singleFlightPolling(async canContinue=>{
+          if(!session.current(version)||!canContinue())return;
           await Promise.all([loadOrders(),checkMaintenance()]);
-          if(session.current(version))await pollMessages();
+          if(session.current(version)&&canContinue())await pollMessages();
         },8000);
       }
 

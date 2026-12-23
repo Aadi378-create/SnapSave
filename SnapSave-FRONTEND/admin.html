@@ -2235,13 +2235,13 @@
         // Metrics are loaded only on Analytics section view and initial dashboard load
         const isAdmin = currentUser.role === "ADMIN";
         if(backgroundPolling)backgroundPolling();
-        backgroundPolling=singleFlightPolling(async()=>{
-          if(!session.current(version))return;
-          if(currentAdminSection==="tickets") {const results=await Promise.all([loadQueue(),pollChat(),isAdmin?updateHelpBadge():Promise.resolve()]);if(results[0]===false)throw new Error("Queue refresh unavailable");}
+        backgroundPolling=singleFlightPolling(async canContinue=>{
+          if(!session.current(version)||!canContinue())return;
+          if(currentAdminSection==="tickets") {const results=await Promise.all([loadQueue(canContinue),pollChat(),isAdmin?updateHelpBadge():Promise.resolve()]);if(results[0]===false)throw new Error("Queue refresh unavailable");}
           else if(isAdmin)await updateHelpBadge();
-          if(!session.current(version))return;
+          if(!session.current(version)||!canContinue())return;
           if(isAdmin && session.current(version)) {
-            if(currentAdminSection==="help") {await loadHelpInbox();if(session.current(version)&&currentHelpThread)await openHelpThread(currentHelpThread);}
+            if(currentAdminSection==="help") {await loadHelpInbox(canContinue);if(session.current(version)&&canContinue()&&currentHelpThread)await openHelpThread(currentHelpThread);}
           }
         },10000);
       }
@@ -2507,7 +2507,8 @@
 
       let helpPage=0,helpListRequest=0;
       window.pageHelp=async step=>{helpPage=Math.max(0,helpPage+step);await loadHelpInbox();};
-      async function loadHelpInbox() {
+      async function loadHelpInbox(canContinue=()=>true) {
+        if(!canContinue())return;
         const request=++helpListRequest;
         const page=helpPage;
         const list = document.getElementById("help-thread-list");
@@ -2516,7 +2517,7 @@
             apiRequest(`/api/admin/help?limit=50&offset=${page*50}`),apiRequest("/api/admin/help/summary")
           ]);
           if(request!==helpListRequest || page!==helpPage || !currentUser)return;
-          if(page>0 && !threads.length){helpPage--;await loadHelpInbox();return;}
+          if(page>0 && !threads.length){helpPage--;if(canContinue())await loadHelpInbox(canContinue);return;}
           document.getElementById('help-page-label').textContent=`Page ${page+1} · ${summary.total_threads} threads`;
           document.getElementById('help-page-prev').disabled=page===0;
           document.getElementById('help-page-next').disabled=(page+1)*50>=summary.total_threads;
@@ -2959,7 +2960,8 @@
 
       const queueStatus=document.createElement("span");queueStatus.id="queue-status";queueStatus.setAttribute("role","status");queueStatus.hidden=true;queueStatus.style.cssText="font-size:12px;color:var(--accent-orange);max-width:260px;line-height:1.5;";document.getElementById("dashboard-header").append(queueStatus);
       let _lastQueueSignature = "";
-      window.loadQueue = async function () {
+      window.loadQueue = async function (canContinue=()=>true) {
+        if(!canContinue())return;
         if(queueBusy) {queuePending=true;return;} queueBusy=true;
         const filter = document.getElementById("queue-filter").value;
         if(filter!==lastQueueFilter){queuePage=0;queueCursors=[null];queueNextCursor=null;lastQueueFilter=filter;}
@@ -2986,7 +2988,7 @@
             const updated = activeOrders.find(o => o.order_id === selectedOrder.order_id);
             if (updated) {
               const statusChanged = selectedOrder.revision !== updated.revision;
-              if(statusChanged) {
+              if(statusChanged && (updated.requires_claim || canContinue())) {
                 const previous=selectedOrder;
                 const latest=updated.requires_claim ? updated : await apiRequest(`/api/orders/${updated.order_id}`);
                 if(selectedOrder!==previous)return;
@@ -2997,14 +2999,14 @@
           }
 
           if (queueChanged) renderQueue();
-          if(selectedOrder && !activeOrders.some(o=>o.order_id===selectedOrder.order_id)) {
+          if(canContinue()&&selectedOrder && !activeOrders.some(o=>o.order_id===selectedOrder.order_id)) {
             const latest=await apiRequest(`/api/orders/${selectedOrder.order_id}`);
             if(selectedOrder.order_id===latest.id && selectedOrder.revision!==latest.revision){selectedOrder={...latest,order_id:latest.id,customer_id:latest.user_id,customer_phone:selectedOrder.customer_phone};renderTicketDetails();}
           }
         } catch (e) {
           queueStatus.hidden=false;queueStatus.textContent="Unable to refresh orders. Showing the last loaded queue; retrying automatically.";
           return false;
-        } finally {queueBusy=false;if(queuePending){queuePending=false;if(currentUser)await loadQueue();}}
+        } finally {queueBusy=false;if(queuePending){queuePending=false;if(currentUser&&canContinue())await loadQueue(canContinue);}}
       };
 
       window.pageQueue=async function(step){if(queueBusy)return;if(step>0){if(!queueNextCursor)return;queueCursors[queuePage+1]=queueNextCursor;}queuePage=Math.max(0,queuePage+step);await loadQueue();};
@@ -3864,7 +3866,8 @@
         }
       };
 
-      async function loadBetaDashboard() {
+      async function loadBetaDashboard(canContinue=()=>true) {
+        if(!canContinue())return;
         try {
           // 1. Load Metrics
           const m = await apiRequest("/api/admin/dashboard/beta-metrics");
@@ -3893,10 +3896,12 @@
             m.avg_savings_delivered==null ? "Admin only" : `₹${parseFloat(m.avg_savings_delivered).toFixed(2)}`;
 
           // 2. Load Incidents Logs
+          if(!canContinue())return;
           const incidents = await apiRequest("/api/admin/incidents");
           renderBetaIncidents(incidents);
 
           // 3. Load Feedback Logs (Admin Only)
+          if(!canContinue())return;
           if (currentUser.role === "ADMIN") {
             const feedback = await apiRequest("/api/admin/feedback");
             renderBetaFeedback(feedback);

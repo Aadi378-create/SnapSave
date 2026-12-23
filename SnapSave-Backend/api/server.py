@@ -339,8 +339,10 @@ def get_current_user(authorization: str = Header(None), db: Session = Depends(ge
         raise HTTPException(401, "Invalid or expired session")
     phone = decoded.get("phone_number") or None
     user = db.get(models.User, uid)
-    if not user and phone:
-        user = db.query(models.User).filter(models.User.phone_number == phone).first()
+    # A recycled or re-registered number is not proof of the former UID.
+    # Never give a new UID the previous customer's orders or staff role.
+    if not user and phone and db.query(models.User).filter(models.User.phone_number == phone).first():
+        raise HTTPException(409, "Account identity conflict. Contact support for account recovery.")
     if not user:
         user = models.User(id=uid, email=f"{uid}@snapsave.com", phone_number=phone, password_hash="firebase_managed", role="CUSTOMER", completed_orders_count=0)
         db.add(user)
@@ -348,9 +350,11 @@ def get_current_user(authorization: str = Header(None), db: Session = Depends(ge
             db.commit()
         except IntegrityError:
             db.rollback()
-            user = db.query(models.User).filter(models.User.phone_number == phone).first() if phone else db.get(models.User, uid)
+            # A concurrent create may have inserted this exact UID. Never
+            # recover the row by telephone number when the UID differs.
+            user = db.get(models.User, uid)
             if not user:
-                raise HTTPException(409, "Account identity conflict")
+                raise HTTPException(409, "Account identity conflict. Contact support for account recovery.")
     # Roles are database-managed; neither UID names nor a phone constant grants access.
     return user
 

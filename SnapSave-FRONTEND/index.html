@@ -1372,7 +1372,8 @@
           if(!activeOrder) {
             const address=savedAddresses.find(a=>a.is_default)||savedAddresses[0];
             // A fresh order composer accepts a list. General questions go through Support.
-            if(sendPayload!==text){sendKey=null;sendPayload=text;}
+            const fingerprint=JSON.stringify({addressId:String(address.id),items_text:text});
+            if(sendPayload!==fingerprint){sendKey=null;sendPayload=fingerprint;}
             sendKey=sendKey||crypto.randomUUID();
             const created=await apiRequest("/api/orders","POST",{address_id:address.id,items_text:text},sendKey);
             selectedHistoryOrderId=null; newOrderDraft=false; activeOrder=created;customerViewLoading=false;orderRequest++;
@@ -1692,18 +1693,26 @@
       };
 
       window.submitStructuredGroceryList = async function () {
+        const submitButton = document.getElementById("btn-submit-grocery");
+        if (submitButton.disabled || customerSending) return;
         const addressId = document.getElementById("grocery-addr-select").value;
         const rows = document.querySelectorAll("#grocery-items-list > div");
         const items = [];
-        rows.forEach(r => {
+        for (const r of rows) {
           const name = r.querySelector(".g-name").value.trim();
-          const qty = parseInt(r.querySelector(".g-qty").value, 10) || 1;
-          if (name) items.push({ name, quantity: qty });
-        });
+          if (!name) continue;
+          const raw = r.querySelector(".g-qty").value.trim();
+          const qty = Number(raw);
+          if (!raw || !Number.isSafeInteger(qty) || qty < 1 || qty > 1000) {
+            return alert("Each quantity must be a whole number from 1 to 1000.");
+          }
+          items.push({ name, quantity: qty });
+        }
 
         if (!items.length) return alert("Please add at least one item.");
         if (!addressId) return alert("Please select a delivery address.");
 
+        customerSending = true;
         setLoading("btn-submit-grocery", true);
         try {
           const fingerprint=JSON.stringify({addressId,items});
@@ -1719,6 +1728,7 @@
         } catch (err) {
           alert("Submission failed: " + err.message);
         } finally {
+          customerSending = false;
           setLoading("btn-submit-grocery", false);
         }
       };

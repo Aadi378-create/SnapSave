@@ -28,6 +28,15 @@ def test_dev_phone_identities_distinct(client):
         users.append(client.get("/api/auth/me",headers={"Authorization":"Bearer "+token}).json()["id"])
     assert users[0]!=users[1]
 
+def test_phone_re_registration_cannot_inherit_previous_uid_or_admin_role(client,actors,db):
+    admin=actors["admin"]
+    token=client.get("/api/auth/test-token",params={"phone":admin["phone"],"uid":"replacement_uid"}).json()["idToken"]
+    headers={"Authorization":"Bearer "+token}
+    assert client.get("/api/auth/me",headers=headers).status_code==409
+    assert db.get(models.User,"replacement_uid") is None
+    assert client.get("/api/auth/me",headers=admin["headers"]).json()["role"]=="ADMIN"
+
+
 def test_unknown_coordinates_not_invented(client,actors,order):
     address=client.get("/api/addresses",headers=actors["customer"]["headers"]).json()[0]
     assert address["city"]=="Delhi" and address["latitude"] is None and address["longitude"] is None
